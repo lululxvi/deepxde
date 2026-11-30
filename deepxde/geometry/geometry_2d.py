@@ -456,7 +456,7 @@ class StarShaped(Geometry):
         self.radius = radius
         self.coeffs_cos = coeffs_cos
         self.coeffs_sin = coeffs_sin
-        max_radius = radius + np.sum(coeffs_cos) + np.sum(coeffs_sin)
+        max_radius = radius + np.sum(np.abs(coeffs_cos)) + np.sum(np.abs(coeffs_sin))
         super().__init__(
             2,
             (self.center - max_radius, self.center + max_radius),
