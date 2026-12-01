@@ -119,7 +119,7 @@ class GeometryXTime:
                     ),
                 )
             )
-            nx = int((n * s / self.timedomain.diam) ** 0.5)
+            nx = max(1, int((n * s / self.timedomain.diam) ** 0.5))
         nt = int(np.ceil(n / nx))
         x = self.geometry.uniform_boundary_points(nx)
         nx = len(x)
