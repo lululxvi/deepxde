@@ -328,15 +328,11 @@ class PointSetBC:
 
     def error(self, X, inputs, outputs, beg, end, aux_var=None):
         """Computes the residual between network output and ground truth data."""
-        if self.batch_size is not None:
-            if isinstance(self.component, numbers.Number):
-                return (
-                    outputs[beg:end, self.component : self.component + 1]
-                    - self.values[self.batch_indices]
-                )
-            return outputs[beg:end, self.component] - self.values[self.batch_indices]
+        values = self.values
+        if self.batch_size is not None and bkd.ndim(values) > 0:
+            values = values[self.batch_indices]
         if isinstance(self.component, numbers.Number):
-            return outputs[beg:end, self.component : self.component + 1] - self.values
+            return outputs[beg:end, self.component : self.component + 1] - values
         # When a concat is provided, the following code works 'fast' in paddle cpu,
         # and slow in both tensorflow backends, jax untested.
         # tf.gather can be used instead of for loop but is also slow
@@ -348,7 +344,7 @@ class PointSetBC:
         # else:
         #    calculated_error = outputs[beg:end, self.component[0]] - self.values
         # return calculated_error
-        return outputs[beg:end, self.component] - self.values
+        return outputs[beg:end, self.component] - values
 
 
 class PointSetOperatorBC:
@@ -360,7 +356,7 @@ class PointSetOperatorBC:
     Args:
         points: An array of points where the corresponding target values are
             known and used for training.
-        values: An array of values which output of function should fulfill.
+        values: A scalar or a column array of target values for the function output.
         func: A function takes arguments (`inputs`, `outputs`, `X`)
             and outputs a tensor of size `N x 1`, where `N` is the length of
             `inputs`. `inputs` and `outputs` are the network input and output
@@ -404,9 +400,11 @@ class PointSetOperatorBC:
     def error(self, X, inputs, outputs, beg, end, aux_var=None):
         """Computes user-defined operator residual minus target values."""
 
-        if self.batch_size is not None:
-            return self.func(inputs, outputs, X)[beg:end] - self.values[self.batch_indices]
-        return self.func(inputs, outputs, X)[beg:end] - self.values
+        operator_outputs = self.func(inputs, outputs, X)[beg:end]
+        values = self.values
+        if self.batch_size is not None and bkd.ndim(values) > 0:
+            values = values[self.batch_indices]
+        return operator_outputs - values
 
 
 class Interface2DBC:
