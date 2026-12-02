@@ -30,8 +30,11 @@ class Quadruple(Data):
             return self.train_x, self.train_y
         indices = self.train_sampler.get_next(batch_size)
         return (
-            (self.train_x[0][indices], self.train_x[1][indices]),
-            self.train_x[2][indices],
+            (
+                self.train_x[0][indices],
+                self.train_x[1][indices],
+                self.train_x[2][indices],
+            ),
             self.train_y[indices],
         )
 
