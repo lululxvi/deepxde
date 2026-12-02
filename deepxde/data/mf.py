@@ -91,13 +91,13 @@ class MfDataSet(Data):
             self.X_hi_test = X_hi_test.astype(config.real(np))
             self.y_hi_test = y_hi_test.astype(config.real(np))
         elif fname_lo_train is not None:
-            data = np.loadtxt(fname_lo_train).astype(config.real(np))
+            data = np.loadtxt(fname_lo_train, ndmin=2).astype(config.real(np))
             self.X_lo_train = data[:, col_x]
             self.y_lo_train = data[:, col_y]
-            data = np.loadtxt(fname_hi_train).astype(config.real(np))
+            data = np.loadtxt(fname_hi_train, ndmin=2).astype(config.real(np))
             self.X_hi_train = data[:, col_x]
             self.y_hi_train = data[:, col_y]
-            data = np.loadtxt(fname_hi_test).astype(config.real(np))
+            data = np.loadtxt(fname_hi_test, ndmin=2).astype(config.real(np))
             self.X_hi_test = data[:, col_x]
             self.y_hi_test = data[:, col_y]
         else:
