@@ -34,12 +34,6 @@ class Disk(Hypersphere):
     def mindist2boundary(self, x):
         return np.amin(self.radius - np.linalg.norm(x - self.center, axis=1))
 
-    def boundary_normal(self, x):
-        _n = x - self.center
-        l = np.linalg.norm(_n, axis=-1, keepdims=True)
-        _n = _n / l * isclose(l, self.radius)
-        return _n
-
     def random_points(self, n, random="pseudo"):
         # http://mathworld.wolfram.com/DiskPointPicking.html
         rng = sample(n, 2, random)

@@ -264,7 +264,7 @@ class Hypersphere(Geometry):
     def boundary_normal(self, x):
         _n = x - self.center
         l = np.linalg.norm(_n, axis=-1, keepdims=True)
-        _n = _n / l * isclose(l, self.radius)
+        _n = _n / np.where(l == 0, 1, l) * isclose(l, self.radius)
         return _n
 
     def random_points(self, n, random="pseudo"):
