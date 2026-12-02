@@ -31,10 +31,10 @@ class DataSet(Data):
             self.test_x = X_test.astype(config.real(np))
             self.test_y = y_test.astype(config.real(np))
         elif fname_train is not None:
-            train_data = np.loadtxt(fname_train)
+            train_data = np.loadtxt(fname_train, ndmin=2)
             self.train_x = train_data[:, col_x].astype(config.real(np))
             self.train_y = train_data[:, col_y].astype(config.real(np))
-            test_data = np.loadtxt(fname_test)
+            test_data = np.loadtxt(fname_test, ndmin=2)
             self.test_x = test_data[:, col_x].astype(config.real(np))
             self.test_y = test_data[:, col_y].astype(config.real(np))
         else:
