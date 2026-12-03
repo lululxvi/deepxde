@@ -280,12 +280,13 @@ class GRF2D(FunctionSpace):
         return np.dot(self.L, u).T
 
     def eval_one(self, feature, x):
-        y = np.reshape(feature, (self.N, self.N))
+        # Reshaped meshgrid values are (y, x). interpn expects (x, y).
+        y = np.reshape(feature, (self.N, self.N)).T
         return interpolate.interpn((self.x, self.y), y, x, method=self.interp)[0]
 
     def eval_batch(self, features, xs):
         points = (self.x, self.y)
-        ys = np.reshape(features, (-1, self.N, self.N))
+        ys = np.reshape(features, (-1, self.N, self.N)).swapaxes(-2, -1)
         res = map(lambda y: interpolate.interpn(points, y, xs, method=self.interp), ys)
         return np.vstack(list(res)).astype(config.real(np))
 
