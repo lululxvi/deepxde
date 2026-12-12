@@ -432,12 +432,14 @@ class Fractional:
             dirns = np.vstack((np.cos(thetas), np.sin(thetas))).T
             dirn_w = np.pi * gauss_w
         elif self.geom.dim == 3:
-            gauss_x, gauss_w = np.polynomial.legendre.leggauss(
-                max(self.disc.resolution[:2])
-            )
-            gauss_x, gauss_w = gauss_x.astype(config.real(np)), gauss_w.astype(config.real(np))
-            thetas = (np.pi * gauss_x[: self.disc.resolution[0]] + np.pi) / 2
-            phis = np.pi * gauss_x[: self.disc.resolution[1]] + np.pi
+            # Separate Gauss-Legendre rules for theta and phi, so that each covers its
+            # whole interval when resolution[0] != resolution[1]
+            theta_x, theta_w = np.polynomial.legendre.leggauss(self.disc.resolution[0])
+            phi_x, phi_w = np.polynomial.legendre.leggauss(self.disc.resolution[1])
+            theta_x, theta_w = theta_x.astype(config.real(np)), theta_w.astype(config.real(np))
+            phi_x, phi_w = phi_x.astype(config.real(np)), phi_w.astype(config.real(np))
+            thetas = (np.pi * theta_x + np.pi) / 2
+            phis = np.pi * phi_x + np.pi
             dirns, dirn_w = [], []
             for i in range(self.disc.resolution[0]):
                 for j in range(self.disc.resolution[1]):
@@ -448,7 +450,7 @@ class Fractional:
                             np.cos(thetas[i]),
                         ]
                     )
-                    dirn_w.append(gauss_w[i] * gauss_w[j] * np.sin(thetas[i]))
+                    dirn_w.append(theta_w[i] * phi_w[j] * np.sin(thetas[i]))
             dirn_w = np.pi ** 2 / 2 * np.array(dirn_w)
         x, self.w = [], []
         for x0i in self.x0:
