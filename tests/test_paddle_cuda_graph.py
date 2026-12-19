@@ -132,6 +132,7 @@ def test_startup_cuda_graph_recommendation_message():
     p_unset = _run_import({})
     assert p_unset.stdout.strip().splitlines()[-1] == "False"
     assert "\n\nCUDA Graph is available for backend PaddlePaddle" in p_unset.stderr
+    assert "latest PaddlePaddle" in p_unset.stderr
     assert "DDE_CUDA_GRAPH=1" in p_unset.stderr
     assert "dde.config.enable_cuda_graph()" in p_unset.stderr
     assert "\033[" not in p_unset.stderr  # non-TTY pipe stays plain text

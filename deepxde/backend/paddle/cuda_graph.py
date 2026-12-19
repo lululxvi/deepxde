@@ -91,8 +91,8 @@ def init_cuda_graph(rank=0):
     if env_val is None and rank == 0 and is_cuda_graph_available():
         msg = (
             "CUDA Graph is available for backend PaddlePaddle and is recommended for "
-            "faster training. Enable it with DDE_CUDA_GRAPH=1 or "
-            "dde.config.enable_cuda_graph()."
+            "faster training with the latest PaddlePaddle. Enable it with "
+            "DDE_CUDA_GRAPH=1 or dde.config.enable_cuda_graph()."
         )
         if _supports_color(sys.stderr):
             msg = f"\033[1;33m{msg}\033[0m"
