@@ -56,6 +56,12 @@ elif backend_name == "jax":
     xla_jit = True
 if xla_jit:
     print("Enable just-in-time compilation with XLA.\n", file=sys.stderr, flush=True)
+# CUDA Graph (PaddlePaddle backend)
+cuda_graph = False
+if backend_name == "paddle":
+    from .backend.paddle.cuda_graph import init_cuda_graph as _init_cuda_graph
+
+    cuda_graph = _init_cuda_graph(rank=rank)
 # Automatic differentiation
 autodiff = "reverse"
 
@@ -223,6 +229,51 @@ def disable_xla_jit():
     This is equivalent with ``enable_xla_jit(False)``.
     """
     enable_xla_jit(False)
+
+
+def enable_cuda_graph(mode=True):
+    """Enables CUDA Graph acceleration for training.
+
+    Currently only supported for backend PaddlePaddle when running on a CUDA GPU.
+    Captures the forward pass, loss computation, and backward pass into a CUDA Graph
+    while keeping optimizer stepping, learning-rate scheduling, testing, and callbacks
+    outside the graph. External optimizers (e.g., L-BFGS) and incompatible data types
+    (e.g., FPDE/IDE) automatically fall back to eager execution.
+
+    Args:
+        mode (bool): Whether to enable CUDA Graph (``True``) or disable it (``False``).
+    """
+    if mode:
+        if backend_name != "paddle":
+            raise ValueError(
+                f"Backend {backend_name} does not support CUDA Graph."
+            )
+        from .backend.paddle.cuda_graph import is_cuda_graph_available
+
+        if not is_cuda_graph_available():
+            raise ValueError(
+                "For backend PaddlePaddle, CUDA Graph can only be enabled when "
+                "running on a CUDA GPU."
+            )
+
+    global cuda_graph
+    cuda_graph = bool(mode)
+    if cuda_graph:
+        print("Enable CUDA Graph.", file=sys.stderr, flush=True)
+    else:
+        if backend_name == "paddle":
+            from .backend.paddle.cuda_graph import invalidate_all_graphs
+
+            invalidate_all_graphs(release_static=True)
+        print("Disable CUDA Graph.", file=sys.stderr, flush=True)
+
+
+def disable_cuda_graph():
+    """Disables CUDA Graph acceleration.
+
+    This is equivalent to ``enable_cuda_graph(False)``.
+    """
+    enable_cuda_graph(False)
 
 
 def set_default_autodiff(value):

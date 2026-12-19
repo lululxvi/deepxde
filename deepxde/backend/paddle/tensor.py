@@ -95,6 +95,14 @@ def concat(values, axis):
 
 
 def stack(values, axis):
+    # Paddle's segmented-array stack kernel is not CUDA-Graph safe when the
+    # number of inputs exceeds the fixed-array threshold (64): the variable
+    # length variant stages the device pointer table through a transient host
+    # buffer whose copy is replayed after the buffer has been freed.
+    if len(values) > 64:
+        return paddle.concat(
+            [paddle.unsqueeze(value, axis=axis) for value in values], axis=axis
+        )
     return paddle.stack(values, axis=axis)
 
 
