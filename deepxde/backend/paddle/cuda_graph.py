@@ -51,12 +51,10 @@ def is_cuda_graph_available():
     if not _is_gpu_device_str(device):
         return False
     try:
-        from paddle.device.cuda import graphs
-
         return bool(
             paddle.device.is_compiled_with_cuda()
             and paddle.device.cuda.device_count() > 0
-            and graphs.is_cuda_graph_supported()
+            and paddle.device.cuda.graphs.is_cuda_graph_supported()
         )
     except Exception:
         return False
@@ -238,11 +236,13 @@ def _get_model_bcs(model):
     return bcs or ()
 
 
-def _autocache_bc_types():
+def _autocache_bc_types(include_robin=False):
     """Return BC/IC classes whose ``func`` uses ``npfunc_range_autocache``."""
-    from ...icbc import DirichletBC, IC, Interface2DBC, NeumannBC
+    # pylint: disable=import-outside-toplevel
+    from ...icbc import DirichletBC, IC, Interface2DBC, NeumannBC, RobinBC
 
-    return (DirichletBC, NeumannBC, IC, Interface2DBC)
+    types = (DirichletBC, NeumannBC, IC, Interface2DBC)
+    return types + (RobinBC,) if include_robin else types
 
 
 def _has_cached_bc_funcs(model):
@@ -250,9 +250,7 @@ def _has_cached_bc_funcs(model):
     bcs = _get_model_bcs(model)
     if not bcs:
         return False
-    from ...icbc import RobinBC
-
-    cached_types = _autocache_bc_types() + (RobinBC,)
+    cached_types = _autocache_bc_types(include_robin=True)
     return any(isinstance(bc, cached_types) for bc in bcs)
 
 
@@ -260,7 +258,7 @@ def _get_two_arg_bcs(bcs):
     """Return autocache BCs/ICs whose ``func`` defines a 2-arg (uncached aux) callback."""
     if not bcs:
         return []
-    from ... import utils
+    from ... import utils  # pylint: disable=import-outside-toplevel
 
     cached_types = _autocache_bc_types()
     result = []
@@ -385,7 +383,7 @@ class LossWeightsCache:
                 else paddle.full([], float(w), dtype=dtype)
                 for w in loss_weights
             ]
-            return paddle.stack(items, axis=0)
+            return stack(items, axis=0)
 
         arr = np.asarray(loss_weights)
         key = (arr.shape, tuple(float(w) for w in arr.ravel()), str(dtype), dev)
@@ -413,7 +411,7 @@ def is_model_compatible(model, trainable_variables):
         return False, "model has no trainable variables."
 
     # Import lazily to avoid circular imports during package initialization.
-    from ...data import FPDE, IDE, PDEOperator
+    from ...data import FPDE, IDE, PDEOperator  # pylint: disable=import-outside-toplevel
 
     data = model.data
     if isinstance(data, (FPDE, IDE)):
@@ -436,23 +434,9 @@ def is_model_compatible(model, trainable_variables):
     return True, ""
 
 
-def _try_safe_1elem_getitem(tensor, item, cache_index):
-    """Replace 1-element differentiable GPU slicing/indexing with ``paddle.gather``.
-
-    Paddle's ``SliceGradKernel`` invalidates CUDA Graph capture whenever
-    ``out_grad.numel() == 1`` and ``in.numel() > 1``. Returns ``None`` to fall
-    through to standard ``Tensor.__getitem__`` for all other indexing patterns.
-    """
-    if tensor.stop_gradient or tensor.ndim < 1 or not tensor.place.is_gpu_place():
-        return None
-    shape = tuple(tensor.shape)
-    in_numel = math.prod(shape)
-    if in_numel <= 1:
-        return None
-
+def _normalize_getitem_items(item, ndim):
+    """Expand Ellipsis and pad trailing slices, or return None if unsupported."""
     items = item if isinstance(item, tuple) else (item,)
-
-    # Expand Ellipsis and reject unsupported index types (bool masks, lists, tensors).
     explicit_dims = 0
     ellipsis_pos = None
     for idx_pos, it in enumerate(items):
@@ -462,28 +446,25 @@ def _try_safe_1elem_getitem(tensor, item, cache_index):
             ellipsis_pos = idx_pos
         elif it is None:
             continue
-        elif isinstance(it, (slice, int, np.integer)):
-            if isinstance(it, bool):
-                return None
+        elif isinstance(it, (slice, int, np.integer)) and not isinstance(it, bool):
             explicit_dims += 1
         else:
             return None
 
-    if explicit_dims > tensor.ndim:
+    if explicit_dims > ndim:
         return None
-
+    pad = (slice(None),) * (ndim - explicit_dims)
     if ellipsis_pos is not None:
-        fill = (slice(None),) * (tensor.ndim - explicit_dims)
-        items = items[:ellipsis_pos] + fill + items[ellipsis_pos + 1 :]
-    elif explicit_dims < tensor.ndim:
-        items = items + (slice(None),) * (tensor.ndim - explicit_dims)
+        return items[:ellipsis_pos] + pad + items[ellipsis_pos + 1 :]
+    return items + pad
 
-    # Compute exact output shape and per-axis gather plan.
+
+def _plan_1elem_gather(shape, items):
+    """Compute ``(gather_ops, unsqueeze_axes)`` for a 1-element slice, or ``None``."""
     axis = 0
-    out_numel = 1
+    out_axis = 0
     gather_ops = []  # (axis, index_int, squeeze_bool)
     unsqueeze_axes = []
-    out_axis = 0
     for it in items:
         if it is None:
             unsqueeze_axes.append(out_axis)
@@ -494,23 +475,39 @@ def _try_safe_1elem_getitem(tensor, item, cache_index):
             idx_val = int(it)
             if idx_val < 0:
                 idx_val += dim
-            if idx_val < 0 or idx_val >= dim:
+            if not 0 <= idx_val < dim:
                 return None
             gather_ops.append((axis, idx_val, True))
         else:
-            s, e, st = it.indices(dim)
-            length = len(range(s, e, st))
-            out_numel *= length
-            if out_numel != 1:
+            start, stop, step = it.indices(dim)
+            if len(range(start, stop, step)) != 1:
                 return None
             if dim > 1:
-                gather_ops.append((axis, s, False))
+                gather_ops.append((axis, start, False))
             out_axis += 1
         axis += 1
+    return (gather_ops, unsqueeze_axes) if gather_ops else None
 
-    if out_numel != 1 or not gather_ops:
+
+def _try_safe_1elem_getitem(tensor, item, cache_index):
+    """Replace 1-element differentiable GPU slicing/indexing with ``paddle.gather``.
+
+    Paddle's ``SliceGradKernel`` invalidates CUDA Graph capture whenever
+    ``out_grad.numel() == 1`` and ``in.numel() > 1``. Returns ``None`` to fall
+    through to standard ``Tensor.__getitem__`` for all other indexing patterns.
+    """
+    if tensor.stop_gradient or tensor.ndim < 1 or not tensor.place.is_gpu_place():
+        return None
+    shape = tuple(tensor.shape)
+    if math.prod(shape) <= 1:
         return None
 
+    items = _normalize_getitem_items(item, tensor.ndim)
+    plan = None if items is None else _plan_1elem_gather(shape, items)
+    if plan is None:
+        return None
+
+    gather_ops, unsqueeze_axes = plan
     out = tensor
     squeeze_axes = []
     for ax, idx_val, do_squeeze in gather_ops:
@@ -611,7 +608,7 @@ def _capture_guards(model, static_bc_indices, capturing=False, h2d_flag=None):
 
 def _set_net_auxiliary_vars(net, value):
     """Assign ``auxiliary_vars`` without polluting plain ``paddle.nn.Layer._buffers``."""
-    from ...nn.paddle.nn import NN
+    from ...nn.paddle.nn import NN  # pylint: disable=import-outside-toplevel
 
     if isinstance(net, NN):
         net.auxiliary_vars = value
@@ -791,10 +788,9 @@ class CudaGraphStepRunner:
                 _copy_to_static(static_idx, raw_idx)
             self._last_bc_indices_raw[bc_key] = raw_idx
 
-    def _allocate_or_copy_static(
-        self, model, inputs, targets, auxiliary_vars, io_spec, place
-    ):
+    def _allocate_or_copy_static(self, model, batch, io_spec, place):
         """Allocate static GPU storage on first use, or copy new batch data in place."""
+        inputs, targets, auxiliary_vars = batch
         if self.static_inputs is None:
             self.place = place
             self.static_inputs = _to_static_tensor(
@@ -813,6 +809,149 @@ class CudaGraphStepRunner:
             _copy_to_static(self.static_aux_vars, auxiliary_vars)
         self._sync_bc_batch_indices(model, place, allow_realloc=True)
 
+    def _check_invalidation(self, place, io_spec, bc_sig):
+        """Invalidate if device, batch shape/dtype, BC structure, or grad handles changed."""
+        if (self.place is not None and place != self.place) or (
+            self._io_spec is not None and io_spec != self._io_spec
+        ):
+            self.invalidate(release_static=True)
+        elif (self._bc_signature is not None and bc_sig != self._bc_signature) or (
+            self.graph is not None and not self.gradient_handles_valid()
+        ):
+            self.invalidate(release_static=False)
+
+    def _warmup_resampled_bc_cache(self, model):
+        """Populate ``npfunc_range_autocache`` if ``train_x`` changed since warmup."""
+        cur_train_x_id = _train_x_id(model.data)
+        if _has_cached_bc_funcs(model) and cur_train_x_id != self._warmed_train_x_id:
+            with _capture_guards(model, self._static_bc_indices, capturing=False):
+                self.forward_fn(
+                    self.static_inputs,
+                    self.static_targets,
+                    self.static_aux_vars,
+                )
+            self._warmed_train_x_id = cur_train_x_id
+
+    def _abort_capture(self, graph, capturing):
+        """Clean up CUDA Graph and autograd state after a failed capture."""
+        if capturing:
+            try:
+                graph.capture_end()
+            except Exception:
+                pass
+        from ... import gradients as grad  # pylint: disable=import-outside-toplevel
+
+        grad.clear()
+        self.invalidate(release_static=False)
+        if getattr(graph, "_graph", None) is not None:
+            try:
+                graph.reset()
+            except Exception:
+                pass
+
+    def _record_capture_handles(self, elapsed):
+        """Snapshot parameter and gradient buffer addresses after capture."""
+        self._gradient_handles = tuple(
+            (param, param.grad, param.grad.data_ptr())
+            for param in self.trainable_variables
+            if param.grad is not None
+        )
+        self._param_ptrs = tuple(
+            (param, param.data_ptr()) for param in self.trainable_variables
+        )
+        self.capture_seconds = elapsed
+
+    def _run_warmup(self, model, batch, step_state):
+        """Run eager warmup to allocate buffers, populate caches, and detect H2D BCs."""
+        place, io_spec, bc_sig, bc_refs = step_state
+        self._allocate_or_copy_static(model, batch, io_spec, place)
+        self._bc_signature = bc_sig
+        self._bc_retained_refs = bc_refs
+        # Do not clear parameter gradients here: eager training accumulates
+        # onto any gradients left by a previous optimizer (e.g. L-BFGS),
+        # preserving numerical parity for the first step after `compile`.
+        _clear_tensor_grads(self.static_inputs)
+        h2d_detected = [False]
+        with _capture_guards(
+            model, self._static_bc_indices, capturing=False, h2d_flag=h2d_detected
+        ):
+            loss = self.forward_backward_fn(
+                self.static_inputs,
+                self.static_targets,
+                self.static_aux_vars,
+                retain_graph=False,
+            )
+        if h2d_detected[0]:
+            self.incompatible_reason = (
+                f"{type(model.data).__name__} has a 2-argument auxiliary BC "
+                "function that converts host/NumPy data to tensors inside "
+                "forward, which is incompatible with CUDA Graph."
+            )
+            return loss, True
+        self._warmed_train_x_id = _train_x_id(model.data)
+        self._warmed_up = True
+        return loss, True
+
+    def _capture_and_replay(self, model, batch, step_state):
+        """Capture the forward-backward CUDA Graph and immediately replay it."""
+        place, io_spec, bc_sig, bc_refs = step_state
+        # Reclaim any unreachable previous Models/CUDA Graphs before
+        # allocating a new private graph pool (prevents OOM in HPO loops).
+        if _ACTIVE_GRAPH_RUNNERS:
+            gc.collect()
+
+        self._allocate_or_copy_static(model, batch, io_spec, place)
+        self._bc_signature = bc_sig
+        self._bc_retained_refs = bc_refs
+        self._warmup_resampled_bc_cache(model)
+
+        # Release gradients so the captured backward uses overwrite semantics.
+        model.opt.clear_grad(set_to_zero=False)
+        _clear_tensor_grads(self.trainable_variables)
+        _clear_tensor_grads(self.static_inputs)
+        paddle.device.synchronize(self.place)
+
+        graph = paddle.device.cuda.graphs.CUDAGraph(place=self.place, keep_graph=True)
+        started = time.perf_counter()
+        capturing = False
+        try:
+            with _capture_guards(model, self._static_bc_indices, capturing=True):
+                graph.capture_begin()
+                capturing = True
+                # retain_graph=True keeps graph-pool-owned backward buffers
+                # valid across replays when higher-order AD is captured.
+                output_loss = self.forward_backward_fn(
+                    self.static_inputs,
+                    self.static_targets,
+                    self.static_aux_vars,
+                    retain_graph=True,
+                )
+                graph.capture_end()
+                capturing = False
+            self.graph = graph
+            self._output_loss = output_loss
+            _ACTIVE_GRAPH_RUNNERS.add(self)
+            self.graph.replay()
+        except BaseException:
+            self._abort_capture(graph, capturing)
+            raise
+
+        self._record_capture_handles(time.perf_counter() - started)
+        return self._output_loss, False
+
+    def _run_replay(self, model, batch):
+        """Copy new batch values into static buffers and replay the captured graph."""
+        inputs, targets, auxiliary_vars = batch
+        _copy_to_static(self.static_inputs, inputs)
+        _copy_to_static(self.static_targets, targets)
+        _copy_to_static(self.static_aux_vars, auxiliary_vars)
+        self._sync_bc_batch_indices(model, self.place, allow_realloc=False)
+        if not model.net.training:
+            model.net.train()
+        _set_net_auxiliary_vars(model.net, self.static_aux_vars)
+        self.graph.replay()
+        return self._output_loss, False
+
     def run(self, inputs, targets, auxiliary_vars):
         """Execute one forward-backward step via warmup, capture, or replay.
 
@@ -829,149 +968,25 @@ class CudaGraphStepRunner:
             self.invalidate(release_static=True)
             raise RuntimeError("CUDA Graph requires an active CUDA GPU device.")
 
-        io_spec = (
-            _value_spec(inputs),
-            _value_spec(targets),
-            _value_spec(auxiliary_vars),
-        )
+        batch = (inputs, targets, auxiliary_vars)
+        io_spec = tuple(_value_spec(v) for v in batch)
         bc_sig, bc_refs = _data_bc_state(model)
+        self._check_invalidation(place, io_spec, bc_sig)
 
-        # Invalidate if device, batch shape/dtype, BC structure, or grad handles changed.
-        if self.place is not None and place != self.place:
-            self.invalidate(release_static=True)
-        elif self._io_spec is not None and io_spec != self._io_spec:
-            self.invalidate(release_static=True)
-        elif self._bc_signature is not None and bc_sig != self._bc_signature:
-            self.invalidate(release_static=False)
-        elif self.graph is not None and not self.gradient_handles_valid():
-            self.invalidate(release_static=False)
-
-        # 1) Eager warmup: allocates static buffers, populates BC/cuBLAS caches,
-        #    and lets the caller's optimizer.step() allocate optimizer accumulators.
+        step_state = (place, io_spec, bc_sig, bc_refs)
         if not self._warmed_up:
-            self._allocate_or_copy_static(
-                model, inputs, targets, auxiliary_vars, io_spec, place
-            )
-            self._bc_signature = bc_sig
-            self._bc_retained_refs = bc_refs
-            # Do not clear parameter gradients here: eager training accumulates
-            # onto any gradients left by a previous optimizer (e.g. L-BFGS),
-            # preserving numerical parity for the first step after `compile`.
-            _clear_tensor_grads(self.static_inputs)
-            h2d_flag = [False] if _get_two_arg_bcs(_get_model_bcs(model)) else None
-            with _capture_guards(
-                model, self._static_bc_indices, capturing=False, h2d_flag=h2d_flag
-            ):
-                loss = self.forward_backward_fn(
-                    self.static_inputs,
-                    self.static_targets,
-                    self.static_aux_vars,
-                    retain_graph=False,
-                )
-            if h2d_flag is not None and h2d_flag[0]:
-                self.incompatible_reason = (
-                    f"{type(model.data).__name__} has a 2-argument auxiliary BC "
-                    "function that converts host/NumPy data to tensors inside "
-                    "forward, which is incompatible with CUDA Graph."
-                )
-                return loss, True
-            self._warmed_train_x_id = _train_x_id(model.data)
-            self._warmed_up = True
-            return loss, True
-
-        # 2) Capture + immediate replay
+            return self._run_warmup(model, batch, step_state)
         if self.graph is None:
-            from paddle.device.cuda import graphs
+            return self._capture_and_replay(model, batch, step_state)
+        return self._run_replay(model, batch)
 
-            # Reclaim any unreachable previous Models/CUDA Graphs before
-            # allocating a new private graph pool (prevents OOM in HPO loops).
-            if len(_ACTIVE_GRAPH_RUNNERS) > 0:
-                gc.collect()
 
-            self._allocate_or_copy_static(
-                model, inputs, targets, auxiliary_vars, io_spec, place
-            )
-            self._bc_signature = bc_sig
-            self._bc_retained_refs = bc_refs
+def _set_model_runner(model, runner):
+    model._cuda_graph_runner = runner  # pylint: disable=protected-access
 
-            # If a resampler replaced data.train_x between warmup and capture
-            # (e.g., PDEPointResampler(period=1)), run one forward-only pass
-            # outside capture so npfunc_range_autocache is populated before capture.
-            cur_train_x_id = _train_x_id(model.data)
-            if _has_cached_bc_funcs(model) and cur_train_x_id != self._warmed_train_x_id:
-                with _capture_guards(model, self._static_bc_indices, capturing=False):
-                    self.forward_fn(
-                        self.static_inputs,
-                        self.static_targets,
-                        self.static_aux_vars,
-                    )
-                self._warmed_train_x_id = cur_train_x_id
 
-            # Release gradients so the captured backward uses overwrite semantics.
-            model.opt.clear_grad(set_to_zero=False)
-            _clear_tensor_grads(self.trainable_variables)
-            _clear_tensor_grads(self.static_inputs)
-            paddle.device.synchronize(self.place)
-
-            graph = graphs.CUDAGraph(place=self.place, keep_graph=True)
-            started = time.perf_counter()
-            capturing = False
-            try:
-                with _capture_guards(model, self._static_bc_indices, capturing=True):
-                    graph.capture_begin()
-                    capturing = True
-                    # retain_graph=True keeps graph-pool-owned backward buffers
-                    # valid across replays when higher-order AD is captured.
-                    output_loss = self.forward_backward_fn(
-                        self.static_inputs,
-                        self.static_targets,
-                        self.static_aux_vars,
-                        retain_graph=True,
-                    )
-                    graph.capture_end()
-                    capturing = False
-                self.graph = graph
-                self._output_loss = output_loss
-                _ACTIVE_GRAPH_RUNNERS.add(self)
-                self.graph.replay()
-            except BaseException:
-                if capturing:
-                    try:
-                        graph.capture_end()
-                    except Exception:
-                        pass
-                from ... import gradients as grad
-
-                grad.clear()
-                self.invalidate(release_static=False)
-                if getattr(graph, "_graph", None) is not None:
-                    try:
-                        graph.reset()
-                    except Exception:
-                        pass
-                raise
-
-            self._gradient_handles = tuple(
-                (param, param.grad, param.grad.data_ptr())
-                for param in self.trainable_variables
-                if param.grad is not None
-            )
-            self._param_ptrs = tuple(
-                (param, param.data_ptr()) for param in self.trainable_variables
-            )
-            self.capture_seconds = time.perf_counter() - started
-            return self._output_loss, False
-
-        # 3) Fast replay with newly copied batch values in the same static buffers
-        _copy_to_static(self.static_inputs, inputs)
-        _copy_to_static(self.static_targets, targets)
-        _copy_to_static(self.static_aux_vars, auxiliary_vars)
-        self._sync_bc_batch_indices(model, self.place, allow_realloc=False)
-        if not model.net.training:
-            model.net.train()
-        _set_net_auxiliary_vars(model.net, self.static_aux_vars)
-        self.graph.replay()
-        return self._output_loss, False
+def _set_model_incompatible(model, flag):
+    model._cuda_graph_incompatible = flag  # pylint: disable=protected-access
 
 
 def warn_incompatible(reason):
@@ -989,7 +1004,7 @@ def invalidate_model_graph(model, release_static=False):
     if runner is not None:
         runner.invalidate(release_static=release_static)
         if release_static:
-            model._cuda_graph_runner = None
+            _set_model_runner(model, None)
 
 
 def invalidate_all_graphs(release_static=True):
@@ -1005,8 +1020,8 @@ def invalidate_all_graphs(release_static=True):
 def reset_model_state(model):
     """Reset CUDA Graph state on ``model`` during ``compile``."""
     invalidate_model_graph(model, release_static=True)
-    model._cuda_graph_runner = None
-    model._cuda_graph_incompatible = False
+    _set_model_runner(model, None)
+    _set_model_incompatible(model, False)
 
 
 def _get_or_create_runner(
@@ -1023,7 +1038,7 @@ def _get_or_create_runner(
     compatible, reason = is_model_compatible(model, trainable_variables)
     if not compatible:
         warn_incompatible(reason)
-        model._cuda_graph_incompatible = True
+        _set_model_incompatible(model, True)
         return None
 
     def forward_backward(inputs, targets, auxiliary_vars, retain_graph=False):
@@ -1039,7 +1054,7 @@ def _get_or_create_runner(
         forward_backward,
         input_stop_gradient=input_stop_gradient,
     )
-    model._cuda_graph_runner = runner
+    _set_model_runner(model, runner)
     return runner
 
 
@@ -1057,7 +1072,7 @@ def wrap_train_step(
         )
 
     def train_step(inputs, targets, auxiliary_vars):
-        from ... import config
+        from ... import config  # pylint: disable=import-outside-toplevel
 
         if config.cuda_graph:
             if _get_cuda_place() is None:
@@ -1078,7 +1093,7 @@ def wrap_train_step(
                         model.lr_scheduler.step()
                     if runner.incompatible_reason:
                         warn_incompatible(runner.incompatible_reason)
-                        model._cuda_graph_incompatible = True
+                        _set_model_incompatible(model, True)
                         invalidate_model_graph(model, release_static=True)
                     return
         elif getattr(model, "_cuda_graph_runner", None) is not None:

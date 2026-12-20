@@ -17,6 +17,10 @@ from .backend import backend_name, tf, torch, jax, paddle
 from .callbacks import CallbackList
 from .utils import list_to_str
 
+_PADDLE_CG = None
+if backend_name == "paddle":
+    from .backend.paddle import cuda_graph as _PADDLE_CG
+
 
 class Model:
     """A ``Model`` trains a ``NN`` on a ``Data``.
@@ -485,10 +489,8 @@ class Model:
 
     def _compile_paddle(self, lr, loss_fn, decay):
         """paddle"""
-        from .backend.paddle import cuda_graph as paddle_cg
-
-        paddle_cg.reset_model_state(self)
-        loss_weights_cache = paddle_cg.LossWeightsCache()
+        _PADDLE_CG.reset_model_state(self)
+        loss_weights_cache = _PADDLE_CG.LossWeightsCache()
 
         def outputs(training, inputs):
             if training:
@@ -526,7 +528,7 @@ class Model:
             if not isinstance(losses, list):
                 losses = [losses]
             # TODO: regularization
-            losses = paddle_cg.stack(losses, axis=0)
+            losses = _PADDLE_CG.stack(losses, axis=0)
             # Weighted losses
             if self.loss_weights is not None:
                 losses *= loss_weights_cache.get(self.loss_weights, losses.dtype)
@@ -579,7 +581,7 @@ class Model:
         self.outputs_losses_train = outputs_losses_train
         self.outputs_losses_test = outputs_losses_test
         self.train_step = (
-            paddle_cg.wrap_train_step(
+            _PADDLE_CG.wrap_train_step(
                 self,
                 outputs_losses_train,
                 train_step,
@@ -1170,9 +1172,7 @@ class Model:
             self.opt.load_state_dict(checkpoint["optimizer_state_dict"])
         elif backend_name == "paddle":
             checkpoint = paddle.load(save_path)
-            from .backend.paddle import cuda_graph as paddle_cg
-
-            paddle_cg.invalidate_model_graph(self, release_static=False)
+            _PADDLE_CG.invalidate_model_graph(self, release_static=False)
             self.net.set_state_dict(checkpoint["model"])
             self.opt.set_state_dict(checkpoint["opt"])
         else:

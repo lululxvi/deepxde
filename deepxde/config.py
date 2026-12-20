@@ -58,10 +58,11 @@ if xla_jit:
     print("Enable just-in-time compilation with XLA.\n", file=sys.stderr, flush=True)
 # CUDA Graph (PaddlePaddle backend)
 cuda_graph = False
+_PADDLE_CUDA_GRAPH = None
 if backend_name == "paddle":
-    from .backend.paddle.cuda_graph import init_cuda_graph as _init_cuda_graph
+    from .backend.paddle import cuda_graph as _PADDLE_CUDA_GRAPH
 
-    cuda_graph = _init_cuda_graph(rank=rank)
+    cuda_graph = _PADDLE_CUDA_GRAPH.init_cuda_graph(rank=rank)
 # Automatic differentiation
 autodiff = "reverse"
 
@@ -248,9 +249,7 @@ def enable_cuda_graph(mode=True):
             raise ValueError(
                 f"Backend {backend_name} does not support CUDA Graph."
             )
-        from .backend.paddle.cuda_graph import is_cuda_graph_available
-
-        if not is_cuda_graph_available():
+        if not _PADDLE_CUDA_GRAPH.is_cuda_graph_available():
             raise ValueError(
                 "For backend PaddlePaddle, CUDA Graph can only be enabled when "
                 "running on a CUDA GPU."
@@ -261,10 +260,8 @@ def enable_cuda_graph(mode=True):
     if cuda_graph:
         print("Enable CUDA Graph.", file=sys.stderr, flush=True)
     else:
-        if backend_name == "paddle":
-            from .backend.paddle.cuda_graph import invalidate_all_graphs
-
-            invalidate_all_graphs(release_static=True)
+        if _PADDLE_CUDA_GRAPH is not None:
+            _PADDLE_CUDA_GRAPH.invalidate_all_graphs(release_static=True)
         print("Disable CUDA Graph.", file=sys.stderr, flush=True)
 
 

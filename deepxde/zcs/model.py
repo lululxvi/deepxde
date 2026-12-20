@@ -2,8 +2,12 @@
 
 from .. import gradients as grad
 from .. import optimizers
-from ..backend import tf, torch, paddle # noqa
+from ..backend import backend_name, tf, torch, paddle  # noqa
 from ..model import Model as BaseModel
+
+_PADDLE_CG = None
+if backend_name == "paddle":
+    from ..backend.paddle import cuda_graph as _PADDLE_CG
 
 
 class Model(BaseModel):
@@ -212,9 +216,7 @@ class Model(BaseModel):
     def _compile_paddle(self, lr, loss_fn, decay):
         """paddle"""
         super()._compile_paddle(lr, loss_fn, decay)
-        from ..backend.paddle import cuda_graph as paddle_cg
-
-        loss_weights_cache = paddle_cg.LossWeightsCache()
+        loss_weights_cache = _PADDLE_CG.LossWeightsCache()
 
         def process_inputs_zcs(inputs):
             # get inputs
@@ -262,7 +264,7 @@ class Model(BaseModel):
             losses = losses_fn(targets, outputs_, loss_fn, inputs, self)
             if not isinstance(losses, list):
                 losses = [losses]
-            losses = paddle_cg.stack(losses, axis=0)
+            losses = _PADDLE_CG.stack(losses, axis=0)
 
             # TODO: regularization
 
@@ -307,7 +309,7 @@ class Model(BaseModel):
         self.outputs_losses_train = outputs_losses_train_zcs
         self.outputs_losses_test = outputs_losses_test_zcs
         self.train_step = (
-            paddle_cg.wrap_train_step(
+            _PADDLE_CG.wrap_train_step(
                 self,
                 outputs_losses_train_zcs,
                 train_step_zcs,
