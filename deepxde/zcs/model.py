@@ -2,8 +2,12 @@
 
 from .. import gradients as grad
 from .. import optimizers
-from ..backend import tf, torch, paddle # noqa
+from ..backend import backend_name, tf, torch, paddle  # noqa
 from ..model import Model as BaseModel
+
+_PADDLE_CG = None
+if backend_name == "paddle":
+    from ..backend.paddle import cuda_graph as _PADDLE_CG
 
 
 class Model(BaseModel):
@@ -212,14 +216,17 @@ class Model(BaseModel):
     def _compile_paddle(self, lr, loss_fn, decay):
         """paddle"""
         super()._compile_paddle(lr, loss_fn, decay)
+        loss_weights_cache = _PADDLE_CG.LossWeightsCache()
 
         def process_inputs_zcs(inputs):
             # get inputs
             branch_inputs, trunk_inputs = inputs
 
             # convert to tensors with grad disabled
-            branch_inputs = paddle.to_tensor(branch_inputs, stop_gradient=True)  # noqa
-            trunk_inputs = paddle.to_tensor(trunk_inputs, stop_gradient=True)  # noqa
+            if not paddle.is_tensor(branch_inputs):
+                branch_inputs = paddle.to_tensor(branch_inputs, stop_gradient=True)  # noqa
+            if not paddle.is_tensor(trunk_inputs):
+                trunk_inputs = paddle.to_tensor(trunk_inputs, stop_gradient=True)  # noqa
 
             # create ZCS scalars
             n_dim_crds = trunk_inputs.shape[1]
@@ -252,18 +259,18 @@ class Model(BaseModel):
             outputs_ = self.net(inputs)
 
             # losses
-            if targets is not None:
+            if targets is not None and not paddle.is_tensor(targets):
                 targets = paddle.to_tensor(targets)  # noqa
             losses = losses_fn(targets, outputs_, loss_fn, inputs, self)
             if not isinstance(losses, list):
                 losses = [losses]
-            losses = paddle.stack(losses, axis=0)
+            losses = _PADDLE_CG.stack(losses, axis=0)
 
             # TODO: regularization
 
             # weighted
             if self.loss_weights is not None:
-                losses *= paddle.to_tensor(self.loss_weights)  # noqa
+                losses *= loss_weights_cache.get(self.loss_weights, losses.dtype)
 
             # clear cached gradients (actually not used with ZCS)
             grad.clear()
@@ -302,7 +309,12 @@ class Model(BaseModel):
         self.outputs_losses_train = outputs_losses_train_zcs
         self.outputs_losses_test = outputs_losses_test_zcs
         self.train_step = (
-            train_step_zcs
+            _PADDLE_CG.wrap_train_step(
+                self,
+                outputs_losses_train_zcs,
+                train_step_zcs,
+                input_stop_gradient=True,
+            )
             if not optimizers.is_external_optimizer(self.opt_name)  # noqa
             else train_step_lbfgs_zcs
         )

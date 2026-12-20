@@ -17,6 +17,10 @@ from .backend import backend_name, tf, torch, jax, paddle
 from .callbacks import CallbackList
 from .utils import list_to_str
 
+_PADDLE_CG = None
+if backend_name == "paddle":
+    from .backend.paddle import cuda_graph as _PADDLE_CG
+
 
 class Model:
     """A ``Model`` trains a ``NN`` on a ``Data``.
@@ -485,6 +489,8 @@ class Model:
 
     def _compile_paddle(self, lr, loss_fn, decay):
         """paddle"""
+        _PADDLE_CG.reset_model_state(self)
+        loss_weights_cache = _PADDLE_CG.LossWeightsCache()
 
         def outputs(training, inputs):
             if training:
@@ -509,22 +515,23 @@ class Model:
 
             if isinstance(inputs, tuple):
                 inputs = tuple(
-                    map(lambda x: paddle.to_tensor(x, stop_gradient=False), inputs)
+                    x if paddle.is_tensor(x) else paddle.to_tensor(x, stop_gradient=False)
+                    for x in inputs
                 )
-            else:
+            elif not paddle.is_tensor(inputs):
                 inputs = paddle.to_tensor(inputs, stop_gradient=False)
             outputs_ = self.net(inputs)
             # Data losses
-            if targets is not None:
+            if targets is not None and not paddle.is_tensor(targets):
                 targets = paddle.to_tensor(targets)
             losses = losses_fn(targets, outputs_, loss_fn, inputs, self)
             if not isinstance(losses, list):
                 losses = [losses]
             # TODO: regularization
-            losses = paddle.stack(losses, axis=0)
+            losses = _PADDLE_CG.stack(losses, axis=0)
             # Weighted losses
             if self.loss_weights is not None:
-                losses *= paddle.to_tensor(self.loss_weights, dtype=losses.dtype)
+                losses *= loss_weights_cache.get(self.loss_weights, losses.dtype)
             # Clear cached Jacobians and Hessians.
             grad.clear()
             return outputs_, losses
@@ -574,7 +581,12 @@ class Model:
         self.outputs_losses_train = outputs_losses_train
         self.outputs_losses_test = outputs_losses_test
         self.train_step = (
-            train_step
+            _PADDLE_CG.wrap_train_step(
+                self,
+                outputs_losses_train,
+                train_step,
+                trainable_variables=trainable_variables,
+            )
             if not optimizers.is_external_optimizer(self.opt_name)
             else train_step_lbfgs
         )
@@ -1160,6 +1172,7 @@ class Model:
             self.opt.load_state_dict(checkpoint["optimizer_state_dict"])
         elif backend_name == "paddle":
             checkpoint = paddle.load(save_path)
+            _PADDLE_CG.invalidate_model_graph(self, release_static=False)
             self.net.set_state_dict(checkpoint["model"])
             self.opt.set_state_dict(checkpoint["opt"])
         else:
