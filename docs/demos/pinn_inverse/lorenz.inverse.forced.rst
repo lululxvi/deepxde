@@ -6,9 +6,9 @@ Problem setup
 
 We will solve the Lorenz system:
 
-.. math:: \frac{dx}{dt} = \sigma(y-x), \quad \frac{dy}{dt} = x (\rho - z) - y, \quad \frac{dz}{dt} = x y - \beta z - f(t) \qquad t \in [0, 3]
+.. math:: \frac{dx}{dt} = \sigma(y-x), \quad \frac{dy}{dt} = x (\rho - z) - y, \quad \frac{dz}{dt} = x y - \beta z + f(t) \qquad t \in [0, 3]
 
-where :math:`f(t)=10\sin(2\pi t)` is the exgoenous input.
+where :math:`f(t)=10\sin(2\pi t)` is the exogenous input.
 
 The initial condition is:
 
@@ -28,6 +28,7 @@ First, the DeepXDE, Numpy (``np``) and Scipy (``sp``) modules are imported:
     import deepxde as dde
     import numpy as np
     import scipy as sp
+    from scipy.integrate import odeint
 
 We also want to define our three unknown variables, :math:`\sigma`, :math:`\rho`, and :math:`\beta` which will now be called C1, C2, and C3, respectivly. These variables are given an initial guess of 1.0.
 
@@ -43,13 +44,21 @@ Now we can begin by creating a ``TimeDomain`` class.
     
     geom = dde.geometry.TimeDomain(0, 3)
 
-Next, we assume that we don't know the formula of :math:`f(t)`, and we only know :math:`f(t)` at 200 points.
+To generate synthetic observations, sample the forcing at 200 times and
+solve the system with the true parameters. The inverse problem uses only
+the sampled forcing and the resulting trajectory ``x``.
+
+.. literalinclude:: ../../../examples/pinn_inverse/Lorenz_inverse_forced.py
+  :language: python
+  :start-at: C1true = 10
+  :end-at: x = odeint(LorezODE, x0, time)
+
+``odeint`` takes a one-dimensional time array. Reshape it after integration
+so that each observation and anchor has one input coordinate.
 
 .. code-block:: python
 
-    maxtime = 3
-    time = np.linspace(0, maxtime, 200)
-    ex_input = 10 * np.sin(2 * np.pi * time)
+    time = time.reshape(-1, 1)
 
 Next, we can define an interpolation function of :math:`f(t)` for any t:
 

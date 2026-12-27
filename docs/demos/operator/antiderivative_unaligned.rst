@@ -33,18 +33,15 @@ To use DeepONet, we need to organize the dataset in the following format:
 - Input of the trunk net: the locations :math:`x` of :math:`u(x)` values. It is a matrix of shape (dataset size, dimension), i.e., (10000, 1) for the training dataset.
 - Output: The values of :math:`u(x)` in different locations for different :math:`v`. It is a matrix of shape (dataset size, 1), e.g., (10000, 1) for the training dataset.
 
-We first load the training dataset. The input ``X_train`` is a tuple; the first element is the branch net input, and the second element is the trunk net input.
+Load both the training and test datasets and convert the inputs and targets to ``float32``.
+The training archive stores the branch and trunk inputs in ``X_train0`` and
+``X_train1``. The test archive uses ``X_test0`` and ``X_test1``. Each row
+pairs one function with one evaluation point, so we use ``dde.data.Triple``.
 
-.. code-block:: python
-
-    d = np.load("antiderivative_unaligned_train.npz", allow_pickle=True)
-    X_train, y_train = (d["X_train0"], d["X_train1"]), d["y_train"]
-
-We also load the testing dataset, and then define the data ``dde.data.Triple``:
-
-.. code-block:: python
-
-    data = dde.data.Triple(X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test)
+.. literalinclude:: ../../../examples/operator/antiderivative_unaligned.py
+  :language: python
+  :start-at: import deepxde as dde
+  :end-before: # Choose a network
 
 Next we define a DeepONet ``dde.nn.DeepONet``. The branch net is chosen as a fully connected neural network of size ``[m, 40, 40]``, and the the trunk net is a fully connected neural network of size ``[dim_x, 40, 40]``.
 

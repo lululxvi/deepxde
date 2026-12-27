@@ -134,7 +134,7 @@ Now, we define the geometry and evaluate the number of training and test random 
 
 .. code-block:: python
 
-  outer = dde.geometry.Rectangle([-dim_x / 2.0, -dim_x / 2.0], [dim_x / 2.0, dim_x / 2.0])
+  outer = dde.geometry.Rectangle([-length / 2, -length / 2], [length / 2, length / 2])
   inner = dde.geometry.Disk([0, 0], R)
 
   geom = outer - inner

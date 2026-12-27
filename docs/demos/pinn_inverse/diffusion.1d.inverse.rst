@@ -1,5 +1,5 @@
 Inverse problem for the diffusion equation
-================
+==========================================
 
 Problem setup
 --------------
@@ -61,19 +61,19 @@ Here ``C`` is an unknown parameter with initial value 2.0:
 
     C = dde.Variable(2.0)
 
-Next, we consider the boundary/initial condition. ``on_boundary`` is chosen here to use the whole boundary of the computational domain in considered as the boundary condition. We include the ``geotime`` space , time geometry created above and ``on_boundary`` as the BC in the ``DirichletBC`` function of DeepXDE. We also define ``IC`` which is the initial condition for the diffusion equation and we use the computational domain, initial function, and ``on_initial`` to specify the IC. 
-
-.. code-block:: python
-
-    bc = dde.icbc.DirichletBC(geomtime, func, lambda _, on_boundary: on_boundary)
-    ic = dde.icbc.IC(geomtime, func, lambda _, on_initial: on_initial)
-
 The reference solution ``func`` is defined as:
 
 .. code-block:: python
 
     def func(x):
         return np.sin(np.pi * x[:, 0:1]) * np.exp(-x[:, 1:])
+
+Next, we consider the boundary/initial condition. ``on_boundary`` is chosen here to use the whole boundary of the computational domain in considered as the boundary condition. We include the ``geotime`` space , time geometry created above and ``on_boundary`` as the BC in the ``DirichletBC`` function of DeepXDE. We also define ``IC`` which is the initial condition for the diffusion equation and we use the computational domain, initial function, and ``on_initial`` to specify the IC. 
+
+.. code-block:: python
+
+    bc = dde.icbc.DirichletBC(geomtime, func, lambda _, on_boundary: on_boundary)
+    ic = dde.icbc.IC(geomtime, func, lambda _, on_initial: on_initial)
 
 In this problem, we provide extra information on some training points and the parameter :math:`C` can be identified from these observations. We generate a 2-dimensional array ``observe_x`` of 10 equally-spaced input points :math:`(x, t)` as the first argument to ``PointSetBC``, where :math:`x` is in :math:`[-1, 1]` and :math:`t=1`. The second argument ``func(observe_x)`` is the corresponding exact solution. ``PointSetBC`` compares ``observe_x`` and ``func(observe_x)``, and they satisfy the Dirichlet boundary condition.
 

@@ -68,6 +68,14 @@ Using a lambda funtion, the ``boundary`` we defined above can be passed to ``Dir
         lambda x, on_boundary: on_boundary and dde.utils.isclose(x[0], 1),
     )
    
+Define the reference solution before passing it to ``dde.data.PDE``.
+
+.. code-block:: python
+
+    def solution(x):
+        r, theta = x[:, 0:1], x[:, 1:]
+        return r * np.cos(theta)
+
 Now, we have specified the geometry, PDE residual, and boundary condition. We then define the ``PDE`` problem as
 
 .. code-block:: python
@@ -76,13 +84,7 @@ Now, we have specified the geometry, PDE residual, and boundary condition. We th
         geom, pde, bc_rad, num_domain=2540, num_boundary=80, solution=solution
     )
 
-The number 2540 is the number of training residual points sampled inside the domain, and the number 80 is the number of training points sampled on the boundary. The argument  ``solution`` is the reference solution to compute the error of our solution, and we define it as follows:
-
-.. code-block:: python
-
-    def solution(x):
-        r, theta = x[:, 0:1], x[:, 1:]
-        return r * np.cos(theta)
+The number 2540 is the number of training residual points sampled inside the domain, and the number 80 is the number of training points sampled on the boundary.
 
 Next, we choose the network. Here, we use a fully connected neural network of depth 4 (i.e., 3 hidden layers) and width 20:
 

@@ -1,5 +1,5 @@
 Burgers equation with residual-based adaptive refinement
-================
+========================================================
 
 Problem setup
 --------------
@@ -19,11 +19,12 @@ Implementation
 
 This description goes through the implementation of a solver for the above described Burgers equation step-by-step.
 
-First, the DeepXDE and TensorFlow (``tf``) modules are imported:
+First, import DeepXDE, NumPy, and TensorFlow (``tf``).
 
 .. code-block:: python
 
     import deepxde as dde
+    import numpy as np
     from deepxde.backend import tf
 
 We begin by defining a computational geometry and time domain. We can use a built-in class ``Interval`` and ``TimeDomain`` and we combine both the domains using ``GeometryXTime`` as follows
@@ -114,6 +115,18 @@ We will repeatedly add points while the mean residual is greater than 0.005. Eac
         model.train(iterations=10000, disregard_previous_best=True, callbacks=[early_stopping])
         model.compile("L-BFGS")
         losshistory, train_state = model.train()
+
+Load the reference solution from ``Burgers.npz`` and pair each space-time coordinate with its value. Run this step from ``examples/pinn_forward``.
+
+.. code-block:: python
+
+    def gen_testdata():
+        data = np.load("../dataset/Burgers.npz")
+        t, x, exact = data["t"], data["x"], data["usol"].T
+        xx, tt = np.meshgrid(x, t)
+        X = np.vstack((np.ravel(xx), np.ravel(tt))).T
+        y = exact.flatten()[:, None]
+        return X, y
 
 Finally, we display a graph depicting train loss and test loss over time, along with a graph displaying the predicted solution to the PDE.
 

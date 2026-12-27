@@ -29,23 +29,23 @@ Implementation
 
 This description goes through the implementation of a solver for the above described diffusion-reaction equation step-by-step.
 
-First, DeepXDE, Numpy and Tensorflow libraries are imported:
+First, import DeepXDE and NumPy. For both the PDE residual and the output transform, use the code for your selected backend.
 
 .. code-block:: python
 
-    import DeepXDE as dde
+    import deepxde as dde
     import numpy as np
-    import tensorflow as tf
 
-Next, we express the PDE residual of the diffusion-reaction equation:
+For TensorFlow, define the PDE residual as follows.
 
 .. code-block:: python
+
+    from deepxde.backend import tf
 
     def pde(x, y):
         dy_t = dde.grad.jacobian(y, x, i=0, j=1)
         dy_xx = dde.grad.hessian(y, x, i=0, j=0)
         d = 1
-        # Backend tensorflow.compact.v1 or tensorflow
         return (
             dy_t
             - d * dy_xx
@@ -58,15 +58,16 @@ Next, we express the PDE residual of the diffusion-reaction equation:
             )
         )
 
-If the backend is Pytorch, the residual should look like this:
+If the backend is PyTorch, the residual should look like this:
 
 .. code-block:: python
+
+    import torch
 
     def pde(x, y):
         dy_t = dde.grad.jacobian(y, x, i=0, j=1)
         dy_xx = dde.grad.hessian(y, x, i=0, j=0)
         d = 1
-        # Backend pytorch
         return (
             dy_t
             - d * dy_xx
@@ -143,7 +144,7 @@ Hence the initial and boundary conditions are both hard conditions.
     
     net.apply_output_transform(output_transform)
 
-If the backend is Pytorch, the code should look like this:
+If the backend is PyTorch, the code should look like this:
 
 .. code-block:: python
 

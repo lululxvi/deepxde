@@ -66,18 +66,20 @@ Then the initial conditions are specified using the computational domain, initia
     ic1 = dde.icbc.IC(geom, lambda x: 0, boundary, component=0)
     ic2 = dde.icbc.IC(geom, lambda x: 1, boundary, component=1)
 
+Define the reference solution before passing it to ``dde.data.PDE``.
+
+.. code-block:: python
+
+    def func(x):
+        return np.hstack((np.sin(x), np.cos(x)))
+
 Now, we have specified the geometry, ODEs, and initial conditions. Since ``PDE`` is also an ODE solver, we then define the ODE problem as
 
 .. code-block:: python
 
     data = dde.data.PDE(geom, ode_system, [ic1, ic2], 35, 2, solution=func, num_test=100)
 
-The number 35 is the number of training residual points sampled inside the domain, and the number 2 is the number of training points sampled on the boundary (the left and right endpoints of the time domain in this case). We use 100 points for testing the ODE residual. The argument  ``solution=func`` is the reference solution to compute the error of our solution, and we define it as follows:
-
-.. code-block:: python
-
-    def func(x):
-        return np.hstack((np.sin(x), np.cos(x)))
+The number 35 is the number of training residual points sampled inside the domain, and the number 2 is the number of training points sampled on the boundary (the left and right endpoints of the time domain in this case). We use 100 points for testing the ODE residual.
 
 Next, we choose the network. Here, we use a fully connected neural network of depth 4 (i.e., 3 hidden layers) and width 50:
 
