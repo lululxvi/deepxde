@@ -56,19 +56,19 @@ Next, we express the PDE residual of the diffusion equation:
 
 The first argument to ``pde`` is 2-dimensional vector where the first component(``x[:,0:1]``) is :math:`x`-coordinate and the second component (``x[:,1:]``) is the :math:`t`-coordinate. The second argument is the network output, i.e., the solution :math:`y(x, t)`.
 
-Next, we consider the boundary/initial condition. ``on_boundary`` is chosen here to use the whole boundary of the computational domain as the boundary condition. We include the ``geotime`` space , time geometry created above and ``on_boundary`` as the BC in the ``DirichletBC`` function of DeepXDE. We also define ``IC`` which is the initial condition for the diffusion equation and we use the computational domain, initial function, and ``on_initial`` to specify the IC. 
-
-.. code-block:: python
-
-    bc = dde.icbc.DirichletBC(geomtime, func, lambda _, on_boundary: on_boundary)
-    ic = dde.icbc.IC(geomtime, func, lambda _, on_initial: on_initial)
-
 The reference solution ``func`` is defined as:
 
 .. code-block:: python
 
     def func(x):
         return np.sin(np.pi * x[:, 0:1]) * np.exp(-x[:, 1:])
+
+Next, we consider the boundary/initial condition. ``on_boundary`` is chosen here to use the whole boundary of the computational domain as the boundary condition. We include the ``geotime`` space , time geometry created above and ``on_boundary`` as the BC in the ``DirichletBC`` function of DeepXDE. We also define ``IC`` which is the initial condition for the diffusion equation and we use the computational domain, initial function, and ``on_initial`` to specify the IC. 
+
+.. code-block:: python
+
+    bc = dde.icbc.DirichletBC(geomtime, func, lambda _, on_boundary: on_boundary)
+    ic = dde.icbc.IC(geomtime, func, lambda _, on_initial: on_initial)
 
 Now, we have specified the geometry, the PDE residual and the boundary/initial conditions. We then define the ``TimePDE`` problem as
 

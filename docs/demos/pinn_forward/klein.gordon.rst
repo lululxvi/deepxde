@@ -1,5 +1,5 @@
 Klein-Gordon equation
-================
+=====================
 
 Problem setup
 --------------
@@ -131,7 +131,7 @@ After we train the network with Adam, we compile again and continue to train the
 
 .. code-block:: python
     
-    model.compile('L-BFGS', metrics=['l2 relative error')
+    model.compile('L-BFGS', metrics=['l2 relative error'])
     losshistory, train_state = model.train()
     
 We then save and plot the best trained result and loss history of the model.

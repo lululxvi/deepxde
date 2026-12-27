@@ -70,6 +70,13 @@ Then, the initial condition is defined by
 
     ic2 = dde.icbc.OperatorBC(geom, error_2, boundary_l)
 
+Define the reference solution used to compute the relative error.
+
+.. code-block:: python
+
+    def func(t):
+        return 50 / 81 + t * 5 / 9 - 2 * np.exp(t) + (31 / 81) * np.exp(9 * t)
+
 Now, we have specified the geometry, PDE residual, and the initial conditions. We then define the PDE problem. Note: If you use `X` in `func`, then do not set ``num_test`` when you define ``dde.data.PDE`` or ``dde.data.TimePDE``, otherwise DeepXDE would throw an error. In this case, the training points will be used for testing, and this will not affect the network training and training loss. This is a bug of DeepXDE, which cannot be fixed in an easy way for all backends.
 
 .. code-block:: python

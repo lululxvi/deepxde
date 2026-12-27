@@ -1,5 +1,5 @@
 Burgers equation 
-================
+=================
 
 Problem setup
 --------------
@@ -19,11 +19,12 @@ Implementation
 
 This description goes through the implementation of a solver for the above described Burgers equation step-by-step.
 
-First, the DeepXDE and TensorFlow (``tf``) modules are imported:
+First, import DeepXDE, NumPy, and TensorFlow (``tf``).
 
 .. code-block:: python
 
     import deepxde as dde
+    import numpy as np
     from deepxde.backend import tf
 
 We begin by defining a computational geometry and time domain. We can use a built-in class ``Interval`` and ``TimeDomain`` and we combine both the domains using ``GeometryXTime`` as follows

@@ -33,20 +33,15 @@ To use DeepONet, we need to organize the dataset in the following format:
 - Input of the trunk net: the locations :math:`x` of :math:`u(x)` values. It is a matrix of shape (:math:`N_u`, dimension), i.e., (100, 1) for both training and testing datasets.
 - Output: The values of :math:`u(x)` in different locations for different :math:`v`. It is a matrix of shape (dataset size, :math:`N_u`), e.g., (150, 100) for the training dataset.
 
-We first load the training dataset. The input ``X_train`` is a tuple; the first element is the branch net input, and the second element is the trunk net input.
+Load both the training and test datasets and convert the inputs and targets to ``float32``.
+Each archive stores the branch and trunk inputs in ``X[0]`` and ``X[1]``.
+All functions share the same evaluation points, so ``dde.data.TripleCartesianProd``
+pairs every branch input with every trunk input.
 
-.. code-block:: python
-
-    d = np.load("antiderivative_aligned_train.npz", allow_pickle=True)
-    X_train, y_train = (d["X"][0], d["X"][1]), d["y"]
-
-We also load the testing dataset, and then define the data ``dde.data.TripleCartesianProd``:
-
-.. code-block:: python
-
-    data = dde.data.TripleCartesianProd(
-        X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test
-    )
+.. literalinclude:: ../../../examples/operator/antiderivative_aligned.py
+  :language: python
+  :start-at: import deepxde as dde
+  :end-before: # Choose a network
 
 Next we define a DeepONet ``dde.nn.DeepONetCartesianProd``. The branch net is chosen as a fully connected neural network of size ``[m, 40, 40]``, and the the trunk net is a fully connected neural network of size ``[dim_x, 40, 40]``.
 

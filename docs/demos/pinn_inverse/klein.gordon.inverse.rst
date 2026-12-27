@@ -1,5 +1,5 @@
 Inverse problem for the Klein-Gordon equation
-================
+=============================================
 
 Problem setup
 --------------
@@ -24,6 +24,13 @@ Implementation
 --------------
 
 This description goes through the implementation of a solver for the above described inverse Klein-Gordon problem step-by-step.
+
+Import DeepXDE and NumPy before computing the frequency.
+
+.. code-block:: python
+
+    import deepxde as dde
+    import numpy as np
 
 We define the true mass parameter :math:`m^2 = 4` and the corresponding frequency :math:`\omega`:
 

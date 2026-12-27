@@ -77,7 +77,7 @@ Now me must assign the data from ``Lorenz.npz`` to the corresponding :math:`t`, 
 .. code-block:: python
 
     def gen_traindata():
-        data = np.load("dataset/Lorenz.npz")
+        data = np.load("../dataset/Lorenz.npz")
         return data["t"], data["y"]
         
 Then we organize and assign the train data. 
@@ -116,8 +116,8 @@ Now that the PDE problem and network have been created, we build a ``Model`` and
 
     model = dde.Model(data, net)
     model.compile("adam", lr=0.001, external_trainable_variables=[C1, C2, C3])
-      variable = dde.callbacks.VariableValue(
-      [C1, C2, C3], period=600, filename="variables.dat"
+    variable = dde.callbacks.VariableValue(
+        [C1, C2, C3], period=600, filename="variables.dat"
     )
 
 We then train the model for 60000 iterations:

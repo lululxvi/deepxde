@@ -1,5 +1,5 @@
 Heat equation with training points resampling
-=============
+=============================================
 
 Problem setup
 -------------
@@ -27,11 +27,12 @@ Implementation
 
 This description goes through the implementation of a solver for the above described Heat equation step-by-step.
 
-First, the DeepXDE are imported:
+First, import DeepXDE and NumPy.
 
 .. code-block:: python
 
     import deepxde as dde
+    import numpy as np
 
 We begin by defining the parameters of the equation:
 

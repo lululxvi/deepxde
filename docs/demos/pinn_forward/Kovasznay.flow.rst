@@ -82,7 +82,7 @@ Next, the exact solution of the Kovasznay flow is introduced
 
 Next, we consider the boundary condition. ``on_boundary`` is chosen here to use the whole boundary of the computational domain as the boundary condition. We include ``on_boundary`` as the BCs in the ``DirichletBC`` function of DeepXDE. 
 
- .. code-block:: python
+.. code-block:: python
 
     def boundary_outflow(x, on_boundary):
         return on_boundary and dde.utils.isclose(x[0], 1)
@@ -154,7 +154,7 @@ Next, we compare the predicted output to the exact output and calculate the loss
 
 .. code-block:: python
 
-   f = model.predict(X, operator=pde)
+    f = model.predict(X, operator=pde)
 
     l2_difference_u = dde.metrics.l2_relative_error(u_exact, u_pred)
     l2_difference_v = dde.metrics.l2_relative_error(v_exact, v_pred)
