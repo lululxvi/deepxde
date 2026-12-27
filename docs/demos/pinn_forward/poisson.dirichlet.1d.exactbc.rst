@@ -101,3 +101,34 @@ Complete code
 --------------
 .. literalinclude:: ../../../examples/pinn_forward/Poisson_Dirichlet_1d_exactBC.py
   :language: python
+
+Extending the transform to two disjoint boundaries
+--------------------------------------------------
+
+To impose different values on two boundaries, first build a function that
+matches both values. Only the trainable correction needs to vanish on both
+boundaries. Multiplying the entire solution by a second vanishing factor
+can change the value already prescribed on the first boundary.
+
+For example, consider the square :math:`[-1,1]^2` with a disk of radius
+:math:`0 < R < 1` removed from its center. Suppose that :math:`u=0` on
+the left edge and :math:`u=x+y` on the circle. For a network with two inputs
+and one output, use
+
+.. code-block:: python
+
+    R = 0.5
+
+    def output_transform(inputs, outputs):
+        x, y = inputs[:, 0:1], inputs[:, 1:2]
+        left = x + 1
+        circle = x**2 + y**2 - R**2
+        lift = (x + y) * left / (left + circle)
+        return lift + left * circle * outputs
+
+    net.apply_output_transform(output_transform)
+
+Both factors are nonnegative on the domain and never vanish together.
+On the left edge, ``left`` is zero. On the circle, ``circle`` is zero and
+the fraction ``left / (left + circle)`` equals one. The other three edges
+still need their own boundary conditions.
