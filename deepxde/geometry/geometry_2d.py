@@ -483,6 +483,15 @@ class StarShaped(Geometry):
             )
         return result
 
+    def _theta_from_arc_length(self, u):
+        """Compute the angles theta at the fractions u of the total arc length."""
+        theta = np.linspace(0, 2 * np.pi, 10000)
+        r_theta = self._r_theta(theta)
+        coords = np.array([r_theta * np.cos(theta), r_theta * np.sin(theta)])
+        delta_r = np.linalg.norm(np.diff(coords), axis=0)
+        cumulative_distance = np.concatenate(([0], np.cumsum(delta_r)))
+        return np.interp(u * cumulative_distance[-1], cumulative_distance, theta)
+
     def inside(self, x):
         r, theta = polar(x - self.center)
         r_theta = self._r_theta(theta)
@@ -517,14 +526,15 @@ class StarShaped(Geometry):
         return x[:n]
 
     def uniform_boundary_points(self, n):
-        theta = np.linspace(0, 2 * np.pi, num=n, endpoint=False)
+        u = np.linspace(0, 1, num=n, endpoint=False)
+        theta = self._theta_from_arc_length(u)
         r_theta = self._r_theta(theta)
         X = np.vstack((r_theta * np.cos(theta), r_theta * np.sin(theta))).T
         return X + self.center
 
     def random_boundary_points(self, n, random="pseudo"):
         u = sample(n, 1, random)
-        theta = 2 * np.pi * u
+        theta = self._theta_from_arc_length(u)
         r_theta = self._r_theta(theta)
         X = np.hstack((r_theta * np.cos(theta), r_theta * np.sin(theta)))
         return X + self.center
