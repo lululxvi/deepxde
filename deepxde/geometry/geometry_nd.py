@@ -264,8 +264,11 @@ class Hypersphere(Geometry):
     def boundary_normal(self, x):
         _n = x - self.center
         l = np.linalg.norm(_n, axis=-1, keepdims=True)
-        _n = _n / l * isclose(l, self.radius)
-        return _n
+        # Interior points can occur in CSG boundary-normal calculations.
+        # In particular, avoid dividing by zero at the centre.
+        return np.divide(
+            _n, l, out=np.zeros_like(_n), where=(l != 0) & isclose(l, self.radius)
+        )
 
     def random_points(self, n, random="pseudo"):
         # https://math.stackexchange.com/questions/87230/picking-random-points-in-the-volume-of-sphere-with-uniform-probability
