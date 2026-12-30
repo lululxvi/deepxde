@@ -20,6 +20,11 @@ if torch.cuda.is_available():
         torch.set_default_device("cuda")
     else:
         torch.set_default_tensor_type(torch.cuda.FloatTensor)
+
+# Dec. 30, 2026: Add support for Intel XPU Pytorch Backend
+elif hasattr(torch, "xpu") and torch.xpu.is_available():
+    torch.set_default_device("xpu")
+
 elif torch.backends.mps.is_available():
     fallback_device = torch.get_default_device()
     
@@ -69,9 +74,9 @@ def data_type_dict():
         "bool": torch.bool,
     }
 
-
+# Dec. 30, 2026: Add detection of XPU GPU for the function below.
 def is_gpu_available():
-    return torch.cuda.is_available()
+    return torch.cuda.is_available() or (hasattr(torch, "xpu") and torch.xpu.is_available())
 
 
 def is_tensor(obj):
