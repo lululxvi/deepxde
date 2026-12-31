@@ -703,7 +703,7 @@ class Model:
             elif backend_name == "tensorflow":
                 self._train_tensorflow_tfp(verbose=verbose)
             elif backend_name == "pytorch":
-                if self.opt_name == "L-BFGS":
+                if self.opt_name in ["L-BFGS", "L-BFGS-B"]:
                     self._train_pytorch_lbfgs(verbose=verbose)
                 elif self.opt_name == "NNCG":
                     self._train_sgd(iterations, display_every, verbose=verbose)
