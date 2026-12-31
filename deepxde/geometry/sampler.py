@@ -15,12 +15,22 @@ def sample(n_samples, dimension, sampler="pseudo"):
         sampler (string): One of the following: "pseudo" (pseudorandom), "LHS" (Latin
             hypercube sampling), "Halton" (Halton sequence), "Hammersley" (Hammersley
             sequence), or "Sobol" (Sobol sequence).
+
+    Examples:
+        Sampler names are case-sensitive.
+
+        >>> sample(3, 1, sampler="Sobol").shape
+        (3, 1)
+        >>> sample(3, 1, sampler="sobol")
+        Traceback (most recent call last):
+            ...
+        ValueError: sobol sampling is not available.
     """
     if sampler == "pseudo":
         return pseudorandom(n_samples, dimension)
     if sampler in ["LHS", "Halton", "Hammersley", "Sobol"]:
         return quasirandom(n_samples, dimension, sampler)
-    raise ValueError("f{sampler} sampling is not available.")
+    raise ValueError(f"{sampler} sampling is not available.")
 
 
 def pseudorandom(n_samples, dimension):
